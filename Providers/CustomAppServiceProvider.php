@@ -59,13 +59,19 @@ class CustomAppServiceProvider extends ServiceProvider
             }
         }, 20, 2);
 
-        \Eventy::addAction('conversation.after_prev_convs', function ($customer, $conversation, $mailbox) {
-            $url = \Option::get('customapp.callback_url')[(string)$mailbox->id] ?? '';
-            $title = \Option::get('customapp.title')[(string)$mailbox->id] ?? 'Custom App';
-
-            if ($url != '') {
-                echo \View::make(self::MODULE_NAME . '::partials/sidebar', ['title' => $title])->render();
+        // The mailboxes with a callback URL and their sections' titles, for js/customapp.js: the customer
+        // inspector is drawn in the browser (Tallport's tallport:inspector event).
+        \Eventy::addAction('layout.body_bottom', function () {
+            if (!auth()->check()) {
+                return;
             }
-        }, -1, 3);
+            $titles = [];
+            foreach ((array) \Option::get('customapp.callback_url') as $mailbox_id => $url) {
+                if ($url != '') {
+                    $titles[(string) $mailbox_id] = (\Option::get('customapp.title')[(string) $mailbox_id] ?? '') ?: 'Custom App';
+                }
+            }
+            echo '<script type="application/json" id="customapp-mailboxes">'.json_encode($titles, JSON_HEX_TAG | JSON_HEX_AMP | JSON_FORCE_OBJECT).'</script>';
+        });
     }
 }
