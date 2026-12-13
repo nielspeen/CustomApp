@@ -30,20 +30,21 @@ class CustomAppController extends Controller
     {
         $settings = $request->settings ?: [];
 
-        $urls = \Option::get('customapp.url') ?: [];
-        $secrets = \Option::get('customapp.secret') ?: [];
+        $defaults = [
+            'customapp.callback_url' => '',
+            'customapp.secret_key' => '',
+            'customapp.signature_header' => 'X-FREESCOUT-SIGNATURE',
+            'customapp.title' => '',
+            'customapp.cache_ttl' => '0',
+        ];
 
-        $urls[(string)$id] = $settings['customapp.callback_url'] ?? '';
-        $secrets[(string)$id] = $settings['customapp.secret_key'] ?? '';
-        $signatureHeaders[(string)$id] = $settings['customapp.signature_header'] ?? 'X-FREESCOUT-SIGNATURE';
-        $titles[(string)$id] = $settings['customapp.title'] ?? '';
-        $cacheTtls[(string)$id] = $settings['customapp.cache_ttl'] ?? '0';
-
-        \Option::set('customapp.callback_url', $urls);
-        \Option::set('customapp.secret_key', $secrets);
-        \Option::set('customapp.signature_header', $signatureHeaders);
-        \Option::set('customapp.title', $titles);
-        \Option::set('customapp.cache_ttl', $cacheTtls);
+        // Each option holds every mailbox's value: only this mailbox's changes.
+        foreach ($defaults as $name => $default) {
+            $values = \Option::get($name);
+            $values = is_array($values) ? $values : [];
+            $values[(string)$id] = $settings[$name] ?? $default;
+            \Option::set($name, $values);
+        }
 
         \Session::flash('flash_success_floating', __('Settings updated'));
 

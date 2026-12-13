@@ -36,6 +36,23 @@ runCase('sidebar merges from one callback and cached views make no more requests
     }
 });
 
+runCase('saving one mailbox keeps the other mailboxes\' settings', function () {
+    \Option::set('customapp.callback_url', ['1' => 'https://one.example.test']);
+    \Option::set('customapp.secret_key', ['1' => 'one-secret']);
+    \Option::set('customapp.signature_header', ['1' => 'X-One']);
+    \Option::set('customapp.title', ['1' => 'One']);
+    \Option::set('customapp.cache_ttl', ['1' => '5']);
+    $request = \Illuminate\Http\Request::create('/mailbox/customapp/2', 'POST', ['settings' => [
+        'customapp.callback_url' => 'https://two.example.test', 'customapp.secret_key' => 'two-secret', 'customapp.title' => 'Two',
+    ]]);
+    app(\Modules\CustomApp\Http\Controllers\CustomAppController::class)->mailboxSettingsSave(2, $request);
+    check(\Option::get('customapp.callback_url') == ['1' => 'https://one.example.test', '2' => 'https://two.example.test'], json_encode(\Option::get('customapp.callback_url')));
+    check(\Option::get('customapp.secret_key') == ['1' => 'one-secret', '2' => 'two-secret'], 'secret keys');
+    check(\Option::get('customapp.signature_header') == ['1' => 'X-One', '2' => 'X-FREESCOUT-SIGNATURE'], 'signature headers');
+    check(\Option::get('customapp.title') == ['1' => 'One', '2' => 'Two'], 'titles');
+    check(\Option::get('customapp.cache_ttl') == ['1' => '5', '2' => '0'], 'cache times');
+});
+
 runCase('a cached sidebar cannot bypass conversation access', function () {
     $source = customer();
     $conversation = conversation($source);
