@@ -121,13 +121,14 @@ class CustomAppController extends Controller
             ]
         ];
 
-        // Let other modules add data (e.g. the Nostr module adds the customer's public keys).
-        $payload = \Eventy::filter('customapp.payload', $payload, $conversation, $customer, $mailbox);
-
-        $content = json_encode($payload);
-        $signature = $this->generateSignature($content, $secretKey);
-
+        $failed = false;
         try {
+            // Let other modules add data (e.g. the Nostr module adds the customer's public keys).
+            $payload = \Eventy::filter('customapp.payload', $payload, $conversation, $customer, $mailbox);
+
+            $content = json_encode($payload);
+            $signature = $this->generateSignature($content, $secretKey);
+
             $client = app(\GuzzleHttp\Client::class);
             $result = $client->post($callbackUrl, [
                 'headers' => [
@@ -152,11 +153,15 @@ class CustomAppController extends Controller
                 \Eventy::action('customapp.response', $json, $conversation, $customer, $mailbox);
                 $response = \Eventy::filter('customapp.content', $response, $conversation, $customer, $mailbox);
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            // Said in the section and logged, so a failing callback or module hook shows why.
+            report($e);
+            $failed = true;
             $response = view('customapp::partials/html', ['title' => $title, 'html' => e('Callback error: '.$e->getMessage())])->render();
         }
 
-        if($cacheTtl > 0) {
+        // A failure isn't kept: the next look asks again.
+        if($cacheTtl > 0 && !$failed) {
             Cache::put('customapp.conversation.' . $conversationId, $response, $cacheTtl);
         }
 

@@ -96,3 +96,20 @@ runCase('sidebar data is rendered as inspector sections, safely', function () {
     check(!str_contains($html, '<script>') && !str_contains($html, '<b>bold</b>') && !str_contains($html, 'javascript:'), 'unescaped remote data');
     check(str_contains($html, 'Speed tests · 2') && str_contains($html, '<details'), 'collapsed section');
 });
+
+runCase('a failing payload hook is said in the section and not cached', function () {
+    $conversation = conversation(customer());
+    \Option::set('customapp.callback_url', ['1' => 'https://callback.example.test']);
+    \Option::set('customapp.cache_ttl', ['1' => '5']);
+    app()->instance(\GuzzleHttp\Client::class, new \GuzzleHttp\Client(['handler' => \GuzzleHttp\HandlerStack::create(new \GuzzleHttp\Handler\MockHandler([]))]));
+    $hook = function ($payload) { return $payload->missing(); };
+    \Eventy::addFilter('customapp.payload', $hook, 99, 1);
+    try {
+        $request = \Illuminate\Http\Request::create('/customapp/content?conversation_id='.$conversation->id);
+        $response = app(\Modules\CustomApp\Http\Controllers\CustomAppController::class)->content($request);
+        check($response->getStatusCode() === 200 && str_contains($response->getContent(), 'Callback error: Call to a member function missing() on array'), $response->getContent());
+        check(!\Cache::has('customapp.conversation.'.$conversation->id), 'the failure was cached');
+    } finally {
+        \Eventy::removeFilter('customapp.payload', $hook, 99);
+    }
+});

@@ -14,8 +14,15 @@ document.addEventListener('tallport:inspector', function (event) {
     event.detail.element.appendChild(section);
     fetch('/customapp/content?conversation_id=' + encodeURIComponent(event.detail.conversationId), { credentials: 'same-origin' })
         .then(function (response) {
-            // An error is JSON (no callback URL any more, no customer).
-            return response.ok && (response.headers.get('Content-Type') || '').indexOf('text/html') === 0 ? response.text() : null;
+            var type = response.headers.get('Content-Type') || '';
+            if (response.ok && type.indexOf('text/html') === 0) {
+                return response.text();
+            }
+            // Nothing to show is JSON (no callback URL any more, no customer): no section.
+            if (response.ok && type.indexOf('application/json') === 0) {
+                return null;
+            }
+            throw new Error('HTTP ' + response.status);
         })
         .then(function (data) {
             if (data === null) {
@@ -26,6 +33,8 @@ document.addEventListener('tallport:inspector', function (event) {
             document.dispatchEvent(new CustomEvent('customapp:loaded'));
         })
         .catch(function (error) {
+            // Said in the section, not hidden: a server error, a timeout, no connection.
             console.error('Error loading customapp content:', error);
+            section.querySelector('.f-help').textContent = 'Couldn’t load: ' + error.message;
         });
 });
